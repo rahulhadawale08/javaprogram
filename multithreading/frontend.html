@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Smart Grocery Distribution — Frontend SPA</title>
+  <!-- Bootstrap 5 -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root{--sidebar:#1f2937;--accent:#0ea5a4}
+    body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial;background:#f3f4f6}
+    .sidebar{width:250px;background:var(--sidebar);min-height:100vh;color:#fff;position:fixed}
+    .sidebar a{color:rgba(255,255,255,0.9);text-decoration:none}
+    .main{margin-left:250px;padding:20px}
+    .card{border-radius:12px}
+    .low-stock{background:#fff7ed;border-left:4px solid #f59e0b}
+    @media(max-width:900px){.sidebar{position:relative;width:100%;height:auto}.main{margin-left:0}}
+  </style>
+</head>
+<body>
+
+<!-- LOGIN MODAL -->
+<div class="modal fade" id="loginModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-sm modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-body p-4">
+        <h5 class="mb-3">Admin Login</h5>
+        <div id="loginAlert" class="alert alert-danger d-none"></div>
+        <form id="loginForm">
+          <input class="form-control mb-2" id="liUser" placeholder="Username" required>
+          <input class="form-control mb-3" id="liPass" type="password" placeholder="Password" required>
+          <div class="d-grid">
+            <button class="btn btn-primary" type="submit">Login</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- LAYOUT -->
+<nav class="sidebar d-flex flex-column p-3">
+  <a class="d-flex align-items-center mb-3 text-white text-decoration-none" href="#">
+    <span class="fs-4 ms-1">Smart Grocery B2B</span>
+  </a>
+  <hr style="border-color:rgba(255,255,255,0.06)">
+  <ul class="nav nav-pills flex-column mb-auto" id="navList">
+    <li class="nav-item"><a class="nav-link text-white active" href="#dashboard" data-bs-toggle="tab">Dashboard</a></li>
+    <li><a class="nav-link text-white" href="#products" data-bs-toggle="tab">Products</a></li>
+    <li><a class="nav-link text-white" href="#orders" data-bs-toggle="tab">Orders</a></li>
+    <li><a class="nav-link text-white" href="#customers" data-bs-toggle="tab">Customers</a></li>
+    <li><a class="nav-link text-white" href="#reports" data-bs-toggle="tab">Reports</a></li>
+  </ul>
+  <hr style="border-color:rgba(255,255,255,0.06)">
+  <div class="mt-auto">
+    <button class="btn btn-sm btn-light w-100" id="logoutBtn">Logout</button>
+  </div>
+</nav>
+
+<main class="main">
+  <!-- Topbar -->
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 id="pageTitle">Dashboard</h2>
+    <div>
+      <button class="btn btn-outline-primary me-2" id="openLogin">Admin Login</button>
+      <button class="btn btn-outline-secondary" id="downloadData">Export JSON</button>
+    </div>
+  </div>
+
+  <!-- TABS content as separate sections (single-file SPA) -->
+  <section id="dashboardSection">
+    <div class="row g-3">
+      <div class="col-md-3">
+        <div class="card p-3">
+          <small>Total Products</small>
+          <h4 id="statProducts">0</h4>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card p-3 low-stock">
+          <small>Low Stock (&lt;10)</small>
+          <h4 id="statLow">0</h4>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card p-3">
+          <small>Today's Orders</small>
+          <h4 id="statOrders">0</h4>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card p-3">
+          <small>Total Sales (Preview)</small>
+          <h4 id="statSales">₹0</h4>
+        </div>
+      </div>
+    </div>
+
+    <div class="row mt-4 g-3">
+      <div class="col-md-6">
+        <div class="card p-3">
+          <h6>Top Selling Products</h6>
+          <ul id="topList" class="list-group list-group-flush mt-2"></ul>
+        </div>
+      </div>
+
+      <div class="col-md-6">
+        <div class="card p-3">
+          <h6>Sales (Last 12 entries)</h6>
+          <canvas id="salesChart" height="200"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="card mt-4 p-3">
+      <h6>Recent Orders</h6>
+      <div class="table-responsive">
+        <table class="table table-sm" id="recentOrdersTable"><thead><tr><th>ID</th><th>Product</th><th>Qty</th><th>Total</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <section id="productsSection" class="d-none">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h4>Products</h4>
+      <button class="btn btn-success" id="addProductBtn">Add Product</button>
+    </div>
+    <div class="card p-3">
+      <div class="table-responsive">
+        <table class="table" id="productsTable"><thead><tr><th>Name</th><th>Price</th><th>Stock</th><th>Actions</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <section id="ordersSection" class="d-none">
+    <h4>Create Order</h4>
+    <div class="card p-3 mb-3">
+      <form id="orderForm" class="row g-2">
+        <div class="col-md-4"><input class="form-control" id="orderCustomer" placeholder="Customer name" required></div>
+        <div class="col-md-3">
+          <select id="orderProduct" class="form-select"></select>
+        </div>
+        <div class="col-md-2"><input type="number" min="1" value="1" id="orderQty" class="form-control"></div>
+        <div class="col-md-1"><input type="number" min="0" step="0.01" value="0" id="orderGST" class="form-control" placeholder="GST %"></div>
+        <div class="col-md-1"><input type="number" min="0" step="0.01" value="0" id="orderDiscount" class="form-control" placeholder="Disc"></div>
+        <div class="col-md-1 d-grid"><button class="btn btn-primary">Place</button></div>
+      </form>
+    </div>
+
+    <div class="card p-3">
+      <h6>Orders List</h6>
+      <div class="table-responsive"><table class="table" id="ordersTable"><thead><tr><th>ID</th><th>Customer</th><th>Product</th><th>Qty</th><th>Total</th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </section>
+
+  <section id="customersSection" class="d-none">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h4>Customers</h4>
+      <button class="btn btn-primary" id="addCustomerBtn">Add Customer</button>
+    </div>
+    <div class="card p-3">
+      <div class="table-responsive"><table class="table" id="customersTable"><thead><tr><th>Name</th><th>Company</th><th>Phone</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </section>
+
+  <section id="reportsSection" class="d-none">
+    <h4>Reports (Frontend)</h4>
+    <p>Use Export JSON to get current data snapshot. CSV export coming in backend version.</p>
+  </section>
+
+</main>
+
+<!-- Add/Edit Modals (Products, Customers) -->
+<div class="modal fade" id="productModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content"><div class="modal-body p-4">
+  <h5 id="productModalTitle">Add Product</h5>
+  <form id="productForm">
+    <input class="form-control mb-2" id="pName" placeholder="Product name" required>
+    <input class="form-control mb-2" id="pPrice" type="number" step="0.01" placeholder="Price" required>
+    <input class="form-control mb-2" id="pStock" type="number" placeholder="Stock" required>
+    <div class="d-grid"><button class="btn btn-success">Save</button></div>
+  </form>
+</div></div></div></div>
+
+<div class="modal fade" id="customerModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content"><div class="modal-body p-4">
+  <h5>Add Customer</h5>
+  <form id="customerForm">
+    <input class="form-control mb-2" id="cName" placeholder="Name" required>
+    <input class="form-control mb-2" id="cCompany" placeholder="Company">
+    <input class="form-control mb-2" id="cPhone" placeholder="Phone">
+    <div class="d-grid"><button class="btn btn-primary">Save</button></div>
+  </form>
+</div></div></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+// Simple in-memory frontend-only app data
+let APP = {
+  loggedIn: false,
+  products: [
+    {id:1,name:'Rice 5kg', price:250, stock:50, sold:120},
+    {id:2,name:'Wheat Flour 10kg', price:420, stock:8, sold:95},
+    {id:3,name:'Mustard Oil 1L', price:160, stock:20, sold:80}
+  ],
+  orders: [],
+  customers: [],
+  nextProductId:4,
+  nextOrderId:1,
+  nextCustomerId:1
+};
+
+// Utils
+const qs = s=>document.querySelector(s);
+const qsa = s=>document.querySelectorAll(s);
+
+// Navigation
+qsa('#navList a').forEach(a=>{
+  a.addEventListener('click', e=>{
+    e.preventDefault();
+    const href = a.getAttribute('href').substring(1);
+    showSection(href+'Section');
+    document.querySelectorAll('#navList a').forEach(x=>x.classList.remove('active'));
+    a.classList.add('active');
+    qs('#pageTitle').textContent = a.textContent.trim();
+  });
+});
+
+function showSection(id){
+  ['dashboardSection','productsSection','ordersSection','customersSection','reportsSection'].forEach(s=>{
+    qs('#'+s).classList.toggle('d-none', s!==id);
+  });
+  // update UI
+  renderAll();
+}
+
+// Login (frontend demo). Default: admin / admin123
+qs('#openLogin').addEventListener('click', ()=>{
+  new bootstrap.Modal(qs('#loginModal')).show();
+});
+
+qs('#loginForm').addEventListener('submit', e=>{
+  e.preventDefault();
+  const u = qs('#liUser').value.trim();
+  const p = qs('#liPass').value;
+  if(u==='admin' && p==='admin123'){
+    APP.loggedIn = true;
+    new bootstrap.Modal(qs('#loginModal')).hide();
+    qs('#openLogin').textContent = 'Logged in as admin';
+    qs('#logoutBtn').classList.remove('d-none');
+    renderAll();
+  } else {
+    const a = qs('#loginAlert'); a.textContent='Invalid credentials'; a.classList.remove('d-none');
+  }
+});
+
+qs('#logoutBtn').addEventListener('click', ()=>{
+  APP.loggedIn=false; qs('#openLogin').textContent='Admin Login'; renderAll();
+});
+
+// Products
+function renderProducts(){
+  const tbody = qs('#productsTable tbody'); tbody.innerHTML='';
+  APP.products.forEach(p=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${p.name}</td><td>₹ ${p.price}</td><td>${p.stock}</td><td><button class='btn btn-sm btn-warning me-1' data-id='${p.id}' onclick='editProduct(${p.id})'>Edit</button><button class='btn btn-sm btn-danger' onclick='deleteProduct(${p.id})'>Delete</button></td>`;
+    tbody.appendChild(tr);
+  });
+  qs('#orderProduct').innerHTML = APP.products.map(p=>`<option value='${p.id}'>${p.name} (₹${p.price}) - Stock:${p.stock}</option>`).join('');
+}
+
+window.editProduct = function(id){
+  const p = APP.products.find(x=>x.id===id);
+  qs('#pName').value=p.name; qs('#pPrice').value=p.price; qs('#pStock').value=p.stock;
+  qs('#productModalTitle').textContent='Edit Product';
+  const modal = new bootstrap.Modal(qs('#productModal')); modal.show();
+  qs('#productForm').onsubmit = function(ev){
+    ev.preventDefault(); p.name=qs('#pName').value; p.price=parseFloat(qs('#pPrice').value); p.stock=parseInt(qs('#pStock').value); modal.hide(); renderAll();
+  }
+}
+window.deleteProduct = function(id){ if(confirm('Delete product?')){ APP.products=APP.products.filter(p=>p.id!==id); renderAll(); }}
+
+qs('#addProductBtn').addEventListener('click', ()=>{
+  qs('#pName').value=''; qs('#pPrice').value=''; qs('#pStock').value=''; qs('#productModalTitle').textContent='Add Product';
+  const modal = new bootstrap.Modal(qs('#productModal')); modal.show();
+  qs('#productForm').onsubmit = function(ev){ ev.preventDefault(); const newP={id:APP.nextProductId++, name:qs('#pName').value, price:parseFloat(qs('#pPrice').value), stock:parseInt(qs('#pStock').value), sold:0}; APP.products.push(newP); modal.hide(); renderAll(); }
+});
+
+// Customers
+qs('#addCustomerBtn').addEventListener('click', ()=>{ qs('#cName').value=''; qs('#cCompany').value=''; qs('#cPhone').value=''; new bootstrap.Modal(qs('#customerModal')).show(); });
+qs('#customerForm').addEventListener('submit', e=>{ e.preventDefault(); APP.customers.push({id:APP.nextCustomerId++, name:qs('#cName').value, company:qs('#cCompany').value, phone:qs('#cPhone').value}); new bootstrap.Modal(qs('#customerModal')).hide(); renderAll(); });
+
+function renderCustomers(){ const tbody=qs('#customersTable tbody'); tbody.innerHTML=''; APP.customers.forEach(c=>{ const tr=document.createElement('tr'); tr.innerHTML=`<td>${c.name}</td><td>${c.company||''}</td><td>${c.phone||''}</td><td><button class='btn btn-sm btn-info' onclick='viewHistory(${c.id})'>History</button></td>`; tbody.appendChild(tr); }); }
+
+window.viewHistory = function(id){ const orders = APP.orders.filter(o=>o.customerId===id); alert('Orders for customer: '+orders.map(o=>`#${o.id} ${o.productName} x${o.qty}`).join('\n') || 'No orders'); }
+
+// Orders
+qs('#orderForm').addEventListener('submit', e=>{
+  e.preventDefault();
+  const cust = qs('#orderCustomer').value.trim(); if(!cust){ alert('Enter customer'); return; }
+  const prodId = parseInt(qs('#orderProduct').value); const prod = APP.products.find(p=>p.id===prodId);
+  const qty = parseInt(qs('#orderQty').value); const gst = parseFloat(qs('#orderGST').value) || 0; const disc = parseFloat(qs('#orderDiscount').value) || 0;
+  const subtotal = prod.price * qty; const gstAmt = subtotal * gst/100; const final = Math.max(0, subtotal + gstAmt - disc);
+
+  const customer = {id:APP.nextCustomerId++, name:cust, company:'', phone:''}; APP.customers.push(customer);
+  const order = {id:APP.nextOrderId++, customerId:customer.id, customerName:cust, productId:prod.id, productName:prod.name, qty, total:subtotal, gst, discount:disc, finalTotal:final, date:new Date().toISOString()};
+  APP.orders.unshift(order);
+  prod.stock -= qty; prod.sold = (prod.sold||0)+qty;
+  renderAll();
+  alert('Order placed! Total: ₹'+final.toFixed(2));
+});
+
+function renderOrders(){ const tbody=qs('#ordersTable tbody'); tbody.innerHTML=''; APP.orders.forEach(o=>{ const tr=document.createElement('tr'); tr.innerHTML=`<td>#${o.id}</td><td>${o.customerName}</td><td>${o.productName}</td><td>${o.qty}</td><td>₹ ${o.finalTotal.toFixed(2)}</td>`; tbody.appendChild(tr); }); const rt=qs('#recentOrdersTable tbody'); rt.innerHTML=''; APP.orders.slice(0,6).forEach(o=>{ const r=document.createElement('tr'); r.innerHTML=`<td>#${o.id}</td><td>${o.productName}</td><td>${o.qty}</td><td>₹ ${o.finalTotal.toFixed(2)}</td>`; rt.appendChild(r); }); }
+
+// Charts & Top list
+let salesChart=null;
+function renderChart(){ const ctx = qs('#salesChart'); const last = APP.orders.slice(0,12).reverse(); const labels = last.map(o=>new Date(o.date).toLocaleDateString()); const vals = last.map(o=>o.finalTotal); if(salesChart) salesChart.destroy(); salesChart = new Chart(ctx,{type:'line',data:{labels, datasets:[{label:'Sales',data:vals,fill:false,tension:0.3}]}, options:{responsive:true}});
+}
+
+function renderTopList(){ const ul=qs('#topList'); const sorted = [...APP.products].sort((a,b)=> (b.sold||0)-(a.sold||0)).slice(0,5); ul.innerHTML = sorted.map(p=>`<li class='list-group-item d-flex justify-content-between align-items-center'>${p.name}<span class='badge bg-primary rounded-pill'>${p.sold||0}</span></li>`).join(''); }
+
+// Stats
+function renderStats(){ qs('#statProducts').textContent = APP.products.length; qs('#statLow').textContent = APP.products.filter(p=>p.stock<10).length; qs('#statOrders').textContent = APP.orders.length; const sales = APP.orders.reduce((s,o)=>s+o.finalTotal,0); qs('#statSales').textContent='₹ '+sales.toFixed(2); }
+
+function renderAll(){ renderProducts(); renderCustomers(); renderOrders(); renderChart(); renderTopList(); renderStats(); }
+
+// Export JSON
+qs('#downloadData').addEventListener('click', ()=>{ const data = JSON.stringify(APP,null,2); const blob = new Blob([data],{type:'application/json'}); const url = URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='distribution_frontend_data.json'; a.click(); URL.revokeObjectURL(url); });
+
+// Initial render
+renderAll();
+showSection('dashboardSection');
+
+</script>
+</body>
+</html>
